@@ -1,6 +1,7 @@
 // Takes new links apart for the public site. It keeps the API key private, limits daily use,
 // and saves each finished breakdown so the next visitor gets it at once.
 import { DurableObject } from 'cloudflare:workers';
+import { probe, probeText, publicUrl } from './probe.js';
 import { takeApartPrompt, deeperPrompt } from './prompts.js';
 
 const DAY = 86400000;
@@ -30,23 +31,19 @@ const text = (v, max) => (typeof v === 'string' ? v.slice(0, max).trim() : '');
 
 function cleanLink(v) {
   if (!v) return '';
-  try {
-    const u = new URL(text(v, 250));
-    if (!/^https?:$/.test(u.protocol) || u.username || u.password || !u.hostname.includes('.')) return null;
-    u.hash = '';
-    return u.href;
-  } catch {
-    return null;
-  }
+  const u = publicUrl(text(v, 250));
+  if (!u) return null;
+  u.hash = '';
+  return u.href;
 }
 const cacheKey = link => {
   const u = new URL(link);
-  return 'page:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
+  return 'p2:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
 };
 // A breakdown is worth saving when it has a title and at least three parts.
 const finished = t => {
   const rows = t.split('\n').filter(l => { try { return l.trim()[0] === '{' && JSON.parse(l); } catch { return false; } });
-  return rows.length >= 4 && rows.some(l => JSON.parse(l).title);
+  return rows.length >= 5 && rows.some(l => JSON.parse(l).title);
 };
 
 // One object handles every request, so the daily count is exact.
@@ -58,20 +55,22 @@ export class Gate extends DurableObject {
     let body;
     try { body = JSON.parse(raw); } catch { return fail('bad_request', 400); }
 
-    let prompt, save = '';
+    let make, save = '', link = '';
     if (kind === 'take-apart') {
-      const link = cleanLink(body?.link), about = text(body?.about, 1500);
+      link = cleanLink(body?.link);
+      const about = text(body?.about, 1500);
       if (link === null || (!link && !about)) return fail('bad_request', 400);
       if (link && !about) {
         save = cacheKey(link);
         const hit = await this.ctx.storage.get(save);
         if (hit && Date.now() - hit.at < KEEP) return new Response(hit.text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'x-saved': '1' } });
       }
-      prompt = takeApartPrompt({ link, about, mode: 'open' });
+      make = evidence => takeApartPrompt({ link, about, mode: 'open', evidence });
     } else {
       const d = { title: text(body?.title, 80), url: cleanLink(body?.url) || '', what: text(body?.what, 300), trail: text(body?.trail, 400), how: text(body?.how, 600), listed: text(body?.listed, 3000) };
       if (!d.title || !d.trail) return fail('bad_request', 400);
-      prompt = deeperPrompt({ ...d, mode: 'open' });
+      link = d.url;
+      make = evidence => deeperPrompt({ ...d, mode: 'open', evidence });
     }
     if (!this.env.ANTHROPIC_API_KEY) return fail('server', 503);
 
@@ -79,67 +78,80 @@ export class Gate extends DurableObject {
     const refused = await this.count(who, 1);
     if (refused) return fail(refused, 429);
 
-    const stop = new AbortController();
-    let up;
-    try {
-      up = await fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
-        method: 'POST',
-        signal: stop.signal,
-        headers: { 'content-type': 'application/json', 'x-api-key': this.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({
-          model: this.env.MODEL,
-          max_tokens: 12000,
-          stream: true,
-          output_config: { effort: 'low' },
-          tools: [
-            { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 3, max_content_tokens: 10000 },
-            { type: 'web_search_20250305', name: 'web_search', max_uses: 2 },
-          ],
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      });
-    } catch {
-      await this.count(who, -1);
-      return fail('server', 502);
-    }
-    if (!up.ok) {
-      console.error('Claude API', up.status, (await up.text()).slice(0, 500));
-      await this.count(who, -1);
-      return up.status === 429 || up.status === 529 ? fail('busy', 503) : fail('server', 502);
-    }
-    return new Response(this.relay(up.body, stop, save), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    const stop = new AbortController(), pipe = new TransformStream(), out = pipe.writable.getWriter(), enc = new TextEncoder();
+    const say = t => out.write(enc.encode(t));
+    this.ctx.waitUntil((async () => {
+      let counted = true;
+      const refund = async () => { if (counted) { counted = false; await this.count(who, -1); } };
+      try {
+        // First read the site's own files. The visitor sees what was found while Claude works.
+        let found = null;
+        if (link) {
+          const key = 'e2:' + cacheKey(link), kept = await this.ctx.storage.get(key), old = kept && Date.now() - kept.at < DAY ? kept : null;
+          found = old ? old.found : await probe(link).catch(e => { console.error('probe', String(e)); return null; });
+          if (found && !old) await this.ctx.storage.put(key, { at: Date.now(), found }).catch(() => {});
+        }
+        let head = '';
+        if (found && kind === 'take-apart') { head = JSON.stringify({ probe: { files: found.files, kb: found.kb, signs: found.signs } }) + '\n'; await say(head); }
+        const up = await fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
+          method: 'POST',
+          signal: stop.signal,
+          headers: { 'content-type': 'application/json', 'x-api-key': this.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({
+            model: this.env.MODEL,
+            max_tokens: 16000,
+            stream: true,
+            output_config: { effort: this.env.EFFORT || 'medium' },
+            tools: [
+              { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 5, max_content_tokens: 12000 },
+              { type: 'web_search_20250305', name: 'web_search', max_uses: 2 },
+            ],
+            messages: [{ role: 'user', content: make(found ? probeText(found) : '') }],
+          }),
+        });
+        if (!up.ok) {
+          console.error('Claude API', up.status, (await up.text()).slice(0, 500));
+          await refund();
+          await say(JSON.stringify({ error: up.status === 429 || up.status === 529 ? 'busy' : 'server' }) + '\n');
+          return await out.close();
+        }
+        const all = await this.relay(up.body, say);
+        if (save && finished(head + all)) await this.ctx.storage.put(save, { at: Date.now(), text: head + all });
+        await out.close();
+      } catch (e) {
+        stop.abort();
+        console.error('stopped', String(e));
+        await out.abort(e).catch(() => {});
+      }
+    })());
+    return new Response(pipe.readable, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   }
 
-  // Turns Claude's event stream into plain text, and saves the finished result.
-  relay(stream, stop, save) {
-    const reader = stream.pipeThrough(new TextDecoderStream()).getReader(), enc = new TextEncoder();
-    let rest = '', all = '', ended = false, looked = false;
-    return new ReadableStream({
-      pull: async out => {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) {
-            if (!ended) return out.error(new Error('The answer was cut off'));
-            if (save && finished(all)) await this.ctx.storage.put(save, { at: Date.now(), text: all });
-            return out.close();
-          }
-          const rows = (rest + value).split('\n');
-          rest = rows.pop();
-          let add = '';
-          for (const row of rows) {
-            if (row.startsWith('data:') && row.includes('"text_delta"')) {
-              // Text after a lookup starts on a new line, so a remark can't run into the first part.
-              if (looked) { add += '\n'; looked = false; }
-              add += JSON.parse(row.slice(5)).delta?.text || '';
-            } else if (row.startsWith('data:') && row.includes('"content_block_start"') && row.includes('_tool_result"')) looked = true;
-            else if (row.startsWith('event: message_stop')) ended = true;
-            else if (row.startsWith('event: error')) return out.error(new Error('Claude stopped early'));
-          }
-          if (add) { all += add; return out.enqueue(enc.encode(add)); }
-        }
-      },
-      cancel: () => stop.abort(),
-    });
+  // Turns Claude's event stream into plain text and returns all of it.
+  async relay(stream, say) {
+    const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = '', all = '', ended = false, looked = false, use = null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const rows = (rest + value).split('\n');
+      rest = rows.pop();
+      let add = '';
+      for (const row of rows) {
+        if (row.startsWith('data:') && row.includes('"text_delta"')) {
+          // Text after a lookup starts on a new line, so a remark can't run into the first part.
+          if (looked) { add += '\n'; looked = false; }
+          add += JSON.parse(row.slice(5)).delta?.text || '';
+        } else if (row.startsWith('data:') && row.includes('"content_block_start"') && row.includes('_tool_result"')) looked = true;
+        else if (row.startsWith('data:') && row.includes('"message_delta"')) use = JSON.parse(row.slice(5)).usage;
+        else if (row.startsWith('event: message_stop')) ended = true;
+        else if (row.startsWith('event: error')) throw new Error('Claude stopped early');
+      }
+      if (add) { all += add; await say(add); }
+    }
+    if (use) console.log('usage', JSON.stringify(use));
+    if (!ended) throw new Error('The answer was cut off');
+    return all;
   }
 
   // The address is hashed with the date, so visitors can't be recognized from one day to the next.

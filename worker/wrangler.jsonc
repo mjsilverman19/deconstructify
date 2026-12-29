@@ -10,6 +10,8 @@
     // Sites that may use this server, separated by commas
     "ALLOWED_ORIGINS": "https://mjsilverman19.github.io",
     "MODEL": "claude-sonnet-5-6",
+    // How hard Claude thinks: low, medium or high. Higher is slower and costs more.
+    "EFFORT": "medium",
     // Most new breakdowns per day, for everyone together and for each visitor
     "DAILY_LIMIT": "25",
     "VISITOR_LIMIT": "5"
