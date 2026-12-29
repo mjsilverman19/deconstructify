@@ -142,14 +142,18 @@ KIN = {
 
 
 def finish(own):
+    from detail import DETAIL, THESIS
     def walk(ps):
         for p in ps:
             p['term'], p['cut'] = PARTS[p['name']]
+            if p['name'] in DETAIL:
+                p['tech'], p['cut'] = DETAIL[p['name']]
             for start, url in REFS.items():
                 if p.get('signal', '').startswith(start):
                     p['ref'] = url
             walk(p.get('parts', []))
     for key, project in own.items():
         walk(project['parts'])
+        project['end']['thesis'] = THESIS[key]
         project['end']['kin'], project['end']['kinwhy'] = KIN[key]
     return own

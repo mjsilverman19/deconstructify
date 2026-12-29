@@ -1,6 +1,6 @@
 # Deconstructify
 
-Piece together how anything works. Paste a site, a repo or a paper. It opens as a sealed machine: pull the lid off, follow the parts in order, then drag one away to see what breaks.
+Reverse engineer anything. Paste a site, a repo or a paper. It opens as a sealed machine: pull the lid off, follow the parts in order, then drag one away to see what breaks.
 
 Deconstructify takes a project apart, layer by layer. Each step has a moving picture and a short explanation. A slider sets the level, from simple to technical.
 
@@ -40,6 +40,7 @@ The server allows 25 new breakdowns a day in total, and 5 for each visitor. It s
 | `src/hinge.py` | The Hinge breakdown |
 | `src/famous.py` | Shazam, diffusion models, ChatGPT, Google Maps, Uber and Netflix, from their makers’ papers and engineering posts |
 | `src/parts.py` | Each part's technical name, what fails without it, and source links |
+| `src/detail.py` | The Technical text for the main parts |
 | `src/bench.js` | The workbench: the lid, the parts, dragging and breaking |
 | `src/prompts.js` | The instructions for a new breakdown |
 | `src/config.json` | The address of the server |
@@ -55,5 +56,5 @@ python3 src/build.py
 ## Notes
 
 - The moving scenes are sketches of each idea. Their numbers are made up.
-- On the Technical setting, each step shows its evidence: **Seen**, **Source** or **Guess**.
+- On the Technical setting, each step shows its evidence: **Observed**, **Documented** or **Inferred**.
 - The globe's coastlines come from [Natural Earth](https://www.naturalearthdata.com/), which is in the public domain.
