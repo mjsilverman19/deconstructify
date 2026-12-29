@@ -17,6 +17,10 @@ export default {
       return new Response(null, { headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
     }
     if (req.method === 'GET' && path === '/') return Response.json({ service: 'deconstructify', ready: Boolean(env.ANTHROPIC_API_KEY) }, { headers: cors });
+    if (req.method === 'GET' && path === '/recent') {
+      const res = await env.GATE.get(env.GATE.idFromName('main')).fetch(req);
+      return new Response(res.body, { headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
+    }
     if (req.method !== 'POST' || !['/take-apart', '/deeper'].includes(path)) return fail('not_found', 404, cors);
     if (!allowed.includes(origin)) return fail('bad_origin', 403, cors);
     const res = await env.GATE.get(env.GATE.idFromName('main')).fetch(req);
@@ -46,10 +50,25 @@ const finished = t => {
   return rows.filter(l => /"name"\s*:/.test(l)).length >= 3 && rows.some(l => /"title"\s*:/.test(l));
 };
 
+// The home page lists recent projects. A listing needs a public address without private parts, and a breakdown with real evidence.
+function listing(link, t) {
+  const u = new URL(link), path = u.pathname.replace(/\/+$/, ''), repo = /(^|\.)github\.com$/.test(u.hostname), paper = /(^|\.)arxiv\.org$/.test(u.hostname);
+  if (u.search || (repo ? !/^\/[\w.-]+\/[\w.-]+$/.test(path) : paper ? !/^\/(abs|pdf|html)\//.test(path) : !/^(\/[a-z][a-z-]{0,30})?$/i.test(path))) return null;
+  const rows = t.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const head = rows.find(o => o.title), parts = rows.filter(o => o.name && o.how), all = (rows.find(o => o.probe)?.probe.scan || []).flatMap(b => b.l);
+  if (!head || parts.length < 4 || parts.filter(p => p.kind === 'guess').length > parts.length / 2 || (head.list !== true && !((repo || paper) && head.list === undefined))) return null;
+  const line = parts.map(p => all[p.at] || p.line).find(Boolean) || '';
+  return { link, title: text(head.title, 50), line: text(line, 90), signals: parts.length, opens: 0, at: Date.now() };
+}
+
 // One object handles every request, so the daily count is exact.
 export class Gate extends DurableObject {
   async fetch(req) {
     const kind = new URL(req.url).pathname.slice(1);
+    if (kind === 'recent') {
+      const list = await this.ctx.storage.get('recent') || [], hide = (this.env.HIDE || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+      return Response.json({ items: list.filter(x => Date.now() - x.at < KEEP && !hide.some(h => (x.title + ' ' + x.link).toLowerCase().includes(h))).slice(0, 24) });
+    }
     const raw = await req.text();
     if (raw.length > 12000) return fail('bad_request', 400);
     let body;
@@ -63,6 +82,7 @@ export class Gate extends DurableObject {
       if (link && !about) {
         save = cacheKey(link);
         const hit = await this.ctx.storage.get(save);
+        if (hit && Date.now() - hit.at < KEEP) await this.list(link, hit.text, await this.visitor(req.headers.get('cf-connecting-ip') || 'unknown'));
         if (hit && Date.now() - hit.at < KEEP) return new Response(hit.text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'x-saved': '1' } });
       }
       make = (evidence, again) => takeApartPrompt({ link, about, mode: 'open', evidence, again });
@@ -76,7 +96,7 @@ export class Gate extends DurableObject {
 
     const who = await this.visitor(req.headers.get('cf-connecting-ip') || 'unknown');
     const refused = await this.count(who, 1);
-    if (refused) return fail(refused, 429);
+    if (refused) return Response.json({ code: refused, limit: Number(refused === 'daily_limit' ? this.env.DAILY_LIMIT : this.env.VISITOR_LIMIT) }, { status: 429 });
 
     const stop = new AbortController(), pipe = new TransformStream(), out = pipe.writable.getWriter(), enc = new TextEncoder();
     const say = t => out.write(enc.encode(t));
@@ -106,8 +126,8 @@ export class Gate extends DurableObject {
             stream: true,
             output_config: { effort: this.env.EFFORT || 'medium' },
             tools: [
-              { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 3, max_content_tokens: 8000 },
-              { type: 'web_search_20250305', name: 'web_search', max_uses: found && !again ? 2 : 5 },
+              { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: found ? 2 : 3, max_content_tokens: found ? 5000 : 8000 },
+              { type: 'web_search_20250305', name: 'web_search', max_uses: found && !again ? 1 : 5 },
             ],
             messages: [{ role: 'user', content: make(found ? { found: probeText(found), lines: numbered(found.scan) } : null, again) }],
           }),
@@ -130,12 +150,14 @@ export class Gate extends DurableObject {
           const more = await ask(true);
           if (more.ok) all = await this.relay(more.body, say);
         }
-        if (save && finished(head + all)) await this.ctx.storage.put(save, { at: Date.now(), text: head + all });
+        if (save && finished(head + all)) { await this.ctx.storage.put(save, { at: Date.now(), text: head + all }); await this.list(link, head + all); }
         await out.close();
       } catch (e) {
         stop.abort();
         console.error('stopped', String(e));
-        await say('\n' + JSON.stringify({ error: e.busy ? 'busy' : 'server' }) + '\n').then(() => out.close()).catch(() => out.abort(e).catch(() => {}));
+        // A failure on this side is not the visitor's fault. A visitor who presses Stop has no error here, and that run still counts, because it was paid for.
+        if (e) await refund();
+        await say('\n' + JSON.stringify({ error: e?.busy ? 'busy' : 'server' }) + '\n').then(() => out.close()).catch(() => out.abort(e).catch(() => {}));
       }
     })());
     return new Response(pipe.readable, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
@@ -179,6 +201,22 @@ export class Gate extends DurableObject {
   async visitor(ip) {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip + new Date().toISOString().slice(0, 10)));
     return [...new Uint8Array(h).slice(0, 8)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Adds a finished project to the public list, or counts one more visitor who opened it
+  async list(link, t, who) {
+    const list = await this.ctx.storage.get('recent') || [], key = cacheKey(link), old = list.find(x => cacheKey(x.link) === key);
+    if (old) {
+      this.seen ??= new Set();
+      if (!who || this.seen.has(who + key)) return;
+      this.seen.add(who + key);
+      old.opens++;
+    } else {
+      const x = listing(link, t);
+      if (!x) return;
+      list.unshift(x);
+    }
+    await this.ctx.storage.put('recent', list.slice(0, 60));
   }
 
   async count(who, n) {

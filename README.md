@@ -28,7 +28,9 @@ The server is a Cloudflare Worker named `deconstructify`. Cloudflare builds it f
 2. In the Worker's settings, add a secret named `ANTHROPIC_API_KEY`. The key stays on the server.
 3. Put the server's address in `src/config.json`, then run the build.
 
-The server allows 25 new breakdowns a day in total, and 5 for each visitor. It saves each finished breakdown for 30 days, so a repeat visit is instant and free. You can change the limits in `worker/wrangler.jsonc`.
+The server allows 100 new breakdowns a day in total, and 5 for each visitor. A run that fails does not count. The day starts at midnight UTC. It saves each finished breakdown for 30 days, so a repeat visit is instant and free. You can change the limits in `worker/wrangler.jsonc`.
+
+The home page lists recent projects that visitors took apart. A project is listed only if its address is a site, a public repository or an arXiv paper with no private parts in the link, and if most of its parts have evidence. To hide one, add a word from its title or link to `HIDE` in `worker/wrangler.jsonc`.
 
 ## How it is built
 

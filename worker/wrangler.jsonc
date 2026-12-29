@@ -13,8 +13,10 @@
     // How hard Claude thinks: low, medium or high. Higher is slower and costs more.
     "EFFORT": "medium",
     // Most new breakdowns per day, for everyone together and for each visitor
-    "DAILY_LIMIT": "25",
-    "VISITOR_LIMIT": "5"
+    "DAILY_LIMIT": "100",
+    "VISITOR_LIMIT": "5",
+    // Words to keep off the public list of recent projects, separated by commas. A match in the title or link hides it.
+    "HIDE": ""
   },
   "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "Gate" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Gate"] }]
