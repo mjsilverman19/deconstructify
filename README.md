@@ -20,10 +20,10 @@ The makers did not build or endorse this project.
 
 The three built-in projects work anywhere. A new link needs Claude, so the public site sends it to a small server in `worker/`. Until the server is set up, the site hides the link box.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/mjsilverman19/deconstructify/tree/main/worker)
+The server is a Cloudflare Worker named `deconstructify`. Cloudflare builds it from the `worker/` folder each time `main` changes. To set up your own copy:
 
-1. Tap the button, then sign in to Cloudflare and GitHub.
-2. Paste a [Claude API key](https://platform.claude.com/settings/keys) when it asks. The key stays on the server.
+1. In Cloudflare, create a Worker from this repo and set its root directory to `/worker`.
+2. In the Worker's settings, add a secret named `ANTHROPIC_API_KEY`. The key stays on the server.
 3. Put the server's address in `src/config.json`, then run the build.
 
 The server allows 25 new breakdowns a day in total, and 5 for each visitor. It saves each finished breakdown for 30 days, so a repeat visit is instant and free. You can change the limits in `worker/wrangler.jsonc`.
