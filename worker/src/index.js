@@ -38,7 +38,7 @@ function cleanLink(v) {
 }
 const cacheKey = link => {
   const u = new URL(link);
-  return 'p3:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
+  return 'p4:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
 };
 // A breakdown is worth saving when it has a title and at least three parts.
 const finished = t => {
