@@ -1,6 +1,6 @@
 # Deconstructify
 
-Learn how anything works.
+Piece together how anything works.
 
 Deconstructify takes a project apart, layer by layer. Each step has a moving picture and a short explanation. A slider sets the level, from simple to technical.
 

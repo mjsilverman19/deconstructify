@@ -38,7 +38,7 @@ h1,h2,p{margin:0;overflow-wrap:anywhere}button,input{font:600 17px/1.2 'Instrume
 #dock{position:fixed;z-index:3;inset:auto 0 0;padding:12px 20px max(16px,env(safe-area-inset-bottom));display:flex;gap:10px;background:linear-gradient(transparent,var(--bg) 26%)}#next{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(min-width:860px){#proj{display:grid;grid-template-columns:1fr minmax(400px,38%)}#stage{height:100vh}#sheet{margin:0;border-radius:32px 0 0 32px;padding:26px 36px 130px}#sheet::before{display:none}#dock{left:auto;width:max(400px,38%);padding-inline:36px}}
 </style></head><body>
-<main id="home"><h1>Deconstructify</h1><p style="font-size:19px;color:var(--dim);margin-top:6px">Learn how anything works.</p>
+<main id="home"><h1>Deconstructify</h1><p style="font-size:19px;color:var(--dim);margin-top:6px">Piece together how anything works.</p>
 <form id="f"><input id="q" type="text" autocapitalize="off" autocomplete="off"><button type="button" class="rd" id="pic" aria-label="Add a screenshot"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 16l5-4 4 3 3-2 6 4"/></svg></button><button class="pill" id="go">Take apart</button></form>
 <input type="file" id="file" accept="image/*" hidden><p id="say" role="status" aria-live="polite"></p><div id="cards"></div></main>
 <main id="proj" hidden><div id="stage"><canvas id="cv" role="img" aria-label="Animation of this step. Tap to play it again."></canvas><div class="top"><button class="rd" id="back" aria-label="All projects"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="rd" id="share" aria-label="Share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 3.500l4 4M6 11v8h12v-8"/></svg></button></div></div>
