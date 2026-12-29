@@ -1,6 +1,6 @@
 # Deconstructify
 
-Piece together how anything works. Paste a site, a repo or a paper. It opens as a sealed machine: pull the lid off, lift parts out, and drag one away to see what breaks.
+Piece together how anything works. Paste a site, a repo or a paper. It opens as a sealed machine: pull the lid off, follow the parts in order, then drag one away to see what breaks.
 
 Deconstructify takes a project apart, layer by layer. Each step has a moving picture and a short explanation. A slider sets the level, from simple to technical.
 
