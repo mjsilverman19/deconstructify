@@ -42,8 +42,8 @@ const cacheKey = link => {
 };
 // A breakdown is worth saving when it has a title and at least three parts.
 const finished = t => {
-  const rows = t.split('\n').filter(l => { try { return l.trim()[0] === '{' && JSON.parse(l); } catch { return false; } });
-  return rows.length >= 5 && rows.some(l => JSON.parse(l).title);
+  const rows = t.split('\n').filter(l => l.trim()[0] === '{');
+  return rows.filter(l => /"name"\s*:/.test(l)).length >= 3 && rows.some(l => /"title"\s*:/.test(l));
 };
 
 // One object handles every request, so the daily count is exact.
@@ -65,7 +65,7 @@ export class Gate extends DurableObject {
         const hit = await this.ctx.storage.get(save);
         if (hit && Date.now() - hit.at < KEEP) return new Response(hit.text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'x-saved': '1' } });
       }
-      make = evidence => takeApartPrompt({ link, about, mode: 'open', evidence });
+      make = (evidence, again) => takeApartPrompt({ link, about, mode: 'open', evidence, again });
     } else {
       const d = { title: text(body?.title, 80), url: cleanLink(body?.url) || '', what: text(body?.what, 300), trail: text(body?.trail, 400), how: text(body?.how, 600), listed: text(body?.listed, 3000) };
       if (!d.title || !d.trail) return fail('bad_request', 400);
@@ -96,7 +96,7 @@ export class Gate extends DurableObject {
         }
         let head = '';
         if (found && kind === 'take-apart') { head = JSON.stringify({ probe: { files: found.files, kb: found.kb, signs: found.signs, scan: found.scan } }) + '\n'; await say(head); }
-        const ask = () => fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
+        const ask = again => fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
           method: 'POST',
           signal: stop.signal,
           headers: { 'content-type': 'application/json', 'x-api-key': this.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
@@ -107,9 +107,9 @@ export class Gate extends DurableObject {
             output_config: { effort: this.env.EFFORT || 'medium' },
             tools: [
               { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 3, max_content_tokens: 8000 },
-              { type: 'web_search_20250305', name: 'web_search', max_uses: 2 },
+              { type: 'web_search_20250305', name: 'web_search', max_uses: found && !again ? 2 : 5 },
             ],
-            messages: [{ role: 'user', content: make(found ? { found: probeText(found), lines: numbered(found.scan) } : null) }],
+            messages: [{ role: 'user', content: make(found ? { found: probeText(found), lines: numbered(found.scan) } : null, again) }],
           }),
         });
         let up = await ask();
@@ -122,7 +122,14 @@ export class Gate extends DurableObject {
           await say(JSON.stringify({ error: /credit balance/.test(said) ? 'paused' : up.status === 429 || up.status === 529 ? 'busy' : 'server' }) + '\n');
           return await out.close();
         }
-        const all = await this.relay(up.body, say);
+        let all = await this.relay(up.body, say);
+        // One empty answer is not the end. It looks again in other ways before it gives up.
+        if (kind === 'take-apart' && !/"name"\s*:/.test(all)) {
+          console.log('empty answer, looking again', all.slice(0, 200));
+          await say('\n' + JSON.stringify({ search: 'other places that mention it' }) + '\n');
+          const more = await ask(true);
+          if (more.ok) all = await this.relay(more.body, say);
+        }
         if (save && finished(head + all)) await this.ctx.storage.put(save, { at: Date.now(), text: head + all });
         await out.close();
       } catch (e) {
