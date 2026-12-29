@@ -50,8 +50,8 @@ SHAZAM = P('Shazam', 'https://www.shazam.com/',
      'Spotting the Big Dipper', 'You know it from seven bright stars, even on a hazy night.'))
 
 OH = 'OpenAI Help Center, how its models are developed'
-RL = 'OpenAI’s ChatGPT launch post, 2022'
-GP = 'The published transformer design that GPT is named after'
+RL = 'Ouyang et al. 2022, the InstructGPT paper'
+GP = 'Vaswani et al. 2017, the transformer paper'
 CHATGPT = P('ChatGPT', 'https://chatgpt.com/',
     'It writes by predicting the next small piece of text, again and again.',
     'It writes an answer one small piece at a time, by guessing what comes next.',
@@ -68,7 +68,7 @@ CHATGPT = P('ChatGPT', 'https://chatgpt.com/',
                 ('transform', 'doc', 'dot', 'pages'), OH)]),
         S('Takes lessons from people', 'People wrote good answers for it to copy. Then they picked the better of two answers, over and over.',
           'People ranked its answers. A second system learned those preferences and scored new answers, which taught it to be more helpful.',
-          'Supervised fine-tuning came first. Human rankings then trained a reward model, used with Proximal Policy Optimization (RLHF).',
+          'Supervised fine-tuning, then a reward model trained on rankings of 4 to 9 outputs, then PPO against it. Labelers preferred the 1.3B result to 175B GPT-3.',
           ('compare', 'message', 'heart', 'answers'), RL),
         S('Chops up your message', 'It cuts your words into small chunks. A long word may become two or three pieces.',
           'Your message is split into tokens, which are words, parts of words or punctuation marks. Each one becomes a number.',
@@ -76,7 +76,7 @@ CHATGPT = P('ChatGPT', 'https://chatgpt.com/',
           ('split', 'message', 'word', 'chunks'), OH),
         S('Works out what matters', 'In “the dog chased its tail”, it has to work out that “its” means the dog. It does that for every word.',
           'Each word looks at the words before it and takes in more from the ones that matter. That happens layer after layer.',
-          'Stacked self-attention layers mix information between tokens. Attention weights come from query and key similarity.',
+          'Stacked masked self-attention. Weights come from query and key similarity. Dividing by √d stops large dot products from saturating the softmax.',
           ('network', 'word', 'star', 'words'), GP, eq='attention = softmax(QKᵀ ÷ √d) V'),
         S('Picks the next piece', 'It gives every possible next word a score. A likely word usually wins, but not always.',
           'It turns scores into chances and picks one, with a bit of luck. That’s why the same question can get different answers.',
@@ -156,7 +156,7 @@ UBER = P('Uber', 'https://www.uber.com/',
         S('Predicts the pickup time', 'The closest car might be across a river. It works out how long the drive really takes.',
           'It estimates the drive over real roads, then corrects that guess using what happened on past trips.',
           'DeepETA predicts the gap between the routing engine’s ETA and the observed outcome, then adds it back.',
-          ('path', 'car', 'person', 'streets'), 'Uber Engineering, DeepETA, 2022', eq='time = map estimate + learned correction'),
+          ('path', 'car', 'person', 'streets'), 'Hu et al. 2022, Uber’s DeeprETA paper', eq='time = map estimate + learned correction'),
         S('Waits a few seconds', 'It doesn’t grab the first car. It waits a moment to see who else needs one.',
           'A short pause lets more riders and drivers collect, which opens up better combinations.',
           'Requests accumulate in a short batch window, replacing the early greedy, nearest-driver dispatch.',
@@ -205,16 +205,57 @@ NETFLIX = P('Netflix', 'https://www.netflix.com/',
           ('send', 'phone', 'server', 'requests'), OC),
         S('Changes quality as you watch', 'If your internet slows down, it swaps to a smaller version, so the show doesn’t stop.',
           'Your device loads the show in short pieces. It chooses the quality of each piece from your speed and how much it has saved up.',
-          'Adaptive bitrate selection runs on the client, driven by throughput and buffer level.',
-          ('loop', 'phone', 'photo', 'pieces'), 'Netflix research on adaptive streaming'),
+          'Adaptive bitrate selection runs on the client. In Netflix A/B tests, choosing from buffer level alone cut rebuffering by 10 to 20%.',
+          ('loop', 'phone', 'photo', 'pieces'), 'Huang et al. 2014, tested in Netflix’s player'),
     ],
     ('Move it before anyone asks', 'The fastest way to send you a show is to have it next door already. So it does the slow part last night.',
      'Good guesses turn a rush-hour problem into an overnight one. By evening, most of the work is already done.',
      'Accurate demand forecasts allow proactive caching, which moves traffic off-peak and onto short network paths.',
      'Your corner store', 'It stocks the milk before you wake up, so you don’t have to drive to the farm.'))
 
+DDPM = 'Ho et al. 2020'
+DIFFUSION = P('Diffusion models', 'https://arxiv.org/abs/2006.11239',
+    'It learns to remove a little noise, then runs that from pure static until a picture appears.',
+    'It learns to clean up a messy picture, then starts with pure mess and cleans until there’s a photo.',
+    'Denoising diffusion: a fixed Gaussian noising chain, an ε-predicting U-Net, and 1,000 learned reverse steps.',
+    SKETCH + 'This is the 2020 DDPM paper. Later systems changed the sampler, the network and the space it works in.',
+    [
+        S('Buries the photo in noise', 'It takes a real photo and adds a bit of TV static, again and again, until only static is left.',
+          'It adds a small amount of random noise 1,000 times. This half has nothing to learn. It just makes practice material.',
+          'q is a fixed Markov chain with T = 1000 and β rising linearly from 10⁻⁴ to 0.02.',
+          ('chance', 'photo', 'dot', 'pixels'), DDPM, parts=[
+              S('Jumps to any step', 'It can skip straight to “very messy” without doing every step.',
+                'Many small doses of noise add up to one big dose, so any step can be made in one go.',
+                'With ᾱ as the running product of 1 − β, x at step t is Gaussian given the clean image.',
+                ('schedule', 'photo', 'dot', 'steps'), DDPM, eq='xₜ = √ᾱₜ x₀ + √(1 − ᾱₜ) ε')]),
+        S('Guesses the noise', 'It’s shown a messy photo and has to say which specks are mess. It practices until it’s very good.',
+          'It sees a noisy image and predicts the exact noise that was added. The answer is known, so every try can be marked.',
+          'Predicting ε with unweighted MSE down-weights small t relative to the variational bound, and gave better samples.',
+          ('learn', 'photo', 'dot', 'guesses'), DDPM, eq='loss = ‖ε − ε_θ(xₜ, t)‖²'),
+        S('Looks at every scale', 'It looks at the whole picture and at tiny bits of it, so faces keep their shape and their freckles.',
+          'It shrinks the image to see its layout, then grows it back to fix the details, passing notes between the sizes.',
+          'A U-Net on a Wide ResNet backbone with group norm, and self-attention at 16 × 16. About 114M parameters at 256 × 256.',
+          ('build', 'photo', 'cube', 'layers'), DDPM + ', Appendix B', parts=[
+              S('Tells it how noisy', 'It’s told how messy the photo is, so it knows how hard to scrub.',
+                'One network handles all 1,000 steps, so each step’s number goes in with the image.',
+                't enters through a sinusoidal position embedding, added in every residual block.',
+                ('measure', 'clock', 'dot', 'steps'), DDPM + ', Appendix B')]),
+        S('Walks back from static', 'Now it starts with pure static and cleans a little at a time. A picture nobody has seen comes out.',
+          'It starts from random noise, subtracts the noise it predicts and repeats 1,000 times.',
+          'Each reverse step subtracts scaled ε_θ and rescales. FID was 3.17 on unconditional CIFAR-10.',
+          ('loop', 'dot', 'photo', 'steps'), DDPM + ', Algorithm 2', eq='xₜ₋₁ = (xₜ − βₜ ε_θ ÷ √(1 − ᾱₜ)) ÷ √αₜ + σₜ z', parts=[
+              S('Adds a little noise back', 'After each clean-up, it sprinkles in a tiny bit of new mess. That keeps the pictures different.',
+                'Each step except the last adds a small fresh dose of randomness.',
+                'z is drawn from N(0, I) for t > 1. The update resembles Langevin dynamics with ε_θ as a learned score.',
+                ('merge', 'photo', 'dot', 'images'), DDPM)]),
+    ],
+    ('Learn to undo a small step', 'Making a photo from nothing is hard. Cleaning up a little mess is easy. So it does the easy thing 1,000 times.',
+     'Destroying an image is simple and needs no learning. Learning to undo one small step, then repeating it, gives you a generator.',
+     'Generation becomes a sequence of near-Gaussian denoising problems, trained by regression with no adversary.',
+     'Restoring an old painting', 'You don’t fix it in one go. You clean a small layer, look again and repeat.'))
+
 # Which part's animation each home card shows
-for project, part in ((SHAZAM, 0), (CHATGPT, 4), (MAPS, 4), (UBER, 4), (NETFLIX, 3)):
+for project, part in ((SHAZAM, 0), (CHATGPT, 4), (MAPS, 4), (UBER, 4), (NETFLIX, 3), (DIFFUSION, 3)):
     project['art'] = part
 
-FAMOUS = {'shazam': SHAZAM, 'chatgpt': CHATGPT, 'google-maps': MAPS, 'uber': UBER, 'netflix': NETFLIX}
+FAMOUS = {'shazam': SHAZAM, 'diffusion': DIFFUSION, 'chatgpt': CHATGPT, 'google-maps': MAPS, 'uber': UBER, 'netflix': NETFLIX}

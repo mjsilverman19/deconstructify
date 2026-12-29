@@ -11,6 +11,7 @@ sys.path.insert(0, str(SRC))
 sys.dont_write_bytecode = True
 from hinge import HINGE
 from famous import FAMOUS
+from parts import finish
 e=lambda x:json.dumps(x,ensure_ascii=False).replace('<','\\u003c')
 def P(name,how,sig='',kind='',f='',eq='',parts=()):
     d=dict(name=name,how=how)
@@ -113,7 +114,7 @@ page = page.replace('%%PROMPTS%%', prompts)
 # The address of the server that takes new links apart. Leave it empty to hide the link box.
 page = page.replace('%%API%%', json.loads((SRC/'config.json').read_text())['api'].rstrip('/'))
 (SRC.parent/'worker/src/prompts.js').write_text(prompts.replace('// Edit it here. src/build.py copies it into worker/src/.', '// This is a copy. Edit src/prompts.js, then run src/build.py.') + 'export { takeApartPrompt, deeperPrompt };\n')
-page = page.replace('%%SCENES%%', (SRC/'scenes.js').read_text())
+page = page.replace('%%SCENES%%', (SRC/'scenes.js').read_text() + (SRC/'bench.js').read_text())
 # The first project here is the first card on the home screen.
-page = page.replace('%%OWN%%', e({'hinge': HINGE, **FAMOUS, 'roughly-here': rh, 'berlin-wall': bw}))
+page = page.replace('%%OWN%%', e(finish({'hinge': HINGE, **FAMOUS, 'roughly-here': rh, 'berlin-wall': bw})))
 (SRC.parent/'index.html').write_text(page)

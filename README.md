@@ -1,6 +1,6 @@
 # Deconstructify
 
-Piece together how anything works.
+Piece together how anything works. Paste a site, a repo or a paper. It opens as a sealed machine: pull the lid off, lift parts out, and drag one away to see what breaks.
 
 Deconstructify takes a project apart, layer by layer. Each step has a moving picture and a short explanation. A slider sets the level, from simple to technical.
 
@@ -11,7 +11,7 @@ Open `index.html` in a browser. It needs no install and no server.
 It comes with three projects:
 
 - **Hinge**, from Hinge's own pages and interviews. Its code is private, so some steps are marked as guesses.
-- **Shazam, ChatGPT, Google Maps, Uber and Netflix**, from papers and posts by the people who built them.
+- **Shazam, Diffusion models, ChatGPT, Google Maps, Uber and Netflix**, from papers and posts by the people who built them.
 - **[Roughly Here](https://roughlyhere.com/)** by Gage Berghoff, from its public code.
 - **[The Berlin Wall, reconstructed](https://mackgrenfell.com/berlin-wall)** by Mack Grenfell, from his write-up.
 
@@ -19,7 +19,7 @@ The makers did not build or endorse this project.
 
 ## Taking new links apart
 
-The eight built-in projects work anywhere. A new link needs Claude, so the public site sends it to a small server in `worker/`. Until the server is set up, the site hides the link box.
+The nine built-in projects work anywhere. A new link needs Claude, so the public site sends it to a small server in `worker/`. Until the server is set up, the site hides the link box.
 
 The server is a Cloudflare Worker named `deconstructify`. Cloudflare builds it from the `worker/` folder each time `main` changes. To set up your own copy:
 
@@ -38,7 +38,9 @@ The server allows 25 new breakdowns a day in total, and 5 for each visitor. It s
 | `src/scenes.js` | 27 moving scenes, such as pairing, ranking and scanning |
 | `src/models/` | The live globe and wall |
 | `src/hinge.py` | The Hinge breakdown |
-| `src/famous.py` | Shazam, ChatGPT, Google Maps, Uber and Netflix, from their makers’ papers and engineering posts |
+| `src/famous.py` | Shazam, diffusion models, ChatGPT, Google Maps, Uber and Netflix, from their makers’ papers and engineering posts |
+| `src/parts.py` | Each part's technical name, what fails without it, and source links |
+| `src/bench.js` | The workbench: the lid, the parts, dragging and breaking |
 | `src/prompts.js` | The instructions for a new breakdown |
 | `src/config.json` | The address of the server |
 | `worker/` | The server |

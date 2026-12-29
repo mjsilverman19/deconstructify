@@ -38,7 +38,7 @@ function cleanLink(v) {
 }
 const cacheKey = link => {
   const u = new URL(link);
-  return 'p4:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
+  return 'p5:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
 };
 // A breakdown is worth saving when it has a title and at least three parts.
 const finished = t => {
@@ -88,7 +88,9 @@ export class Gate extends DurableObject {
         let found = null;
         if (link) {
           const key = 'e3:' + cacheKey(link), kept = await this.ctx.storage.get(key), old = kept && Date.now() - kept.at < DAY ? kept : null;
-          found = old ? old.found : await probe(link).catch(e => { console.error('probe', String(e)); return null; });
+          // A paper or a repository is about its method, so the files of the site that holds it say nothing useful.
+          const host = new URL(link).hostname;
+          found = /(^|\.)(arxiv\.org|github\.com|gitlab\.com|openreview\.net|doi\.org|biorxiv\.org|huggingface\.co)$/.test(host) ? null : old ? old.found : await probe(link).catch(e => { console.error('probe', String(e)); return null; });
           if (found && !old) await this.ctx.storage.put(key, { at: Date.now(), found }).catch(() => {});
         }
         let head = '';
