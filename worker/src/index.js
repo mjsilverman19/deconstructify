@@ -1,7 +1,7 @@
 // Takes new links apart for the public site. It keeps the API key private, limits daily use,
 // and saves each finished breakdown so the next visitor gets it at once.
 import { DurableObject } from 'cloudflare:workers';
-import { probe, probeText, publicUrl } from './probe.js';
+import { probe, probePaper, probeRepo, probeText, numbered, publicUrl } from './probe.js';
 import { takeApartPrompt, deeperPrompt } from './prompts.js';
 
 const DAY = 86400000;
@@ -38,7 +38,7 @@ function cleanLink(v) {
 }
 const cacheKey = link => {
   const u = new URL(link);
-  return 'p6:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
+  return 'p7:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
 };
 // A breakdown is worth saving when it has a title and at least three parts.
 const finished = t => {
@@ -70,7 +70,7 @@ export class Gate extends DurableObject {
       const d = { title: text(body?.title, 80), url: cleanLink(body?.url) || '', what: text(body?.what, 300), trail: text(body?.trail, 400), how: text(body?.how, 600), listed: text(body?.listed, 3000) };
       if (!d.title || !d.trail) return fail('bad_request', 400);
       link = d.url;
-      make = evidence => deeperPrompt({ ...d, mode: 'open', evidence });
+      make = evidence => deeperPrompt({ ...d, mode: 'open', evidence: evidence && { found: evidence.found } });
     }
     if (!this.env.ANTHROPIC_API_KEY) return fail('server', 503);
 
@@ -87,14 +87,15 @@ export class Gate extends DurableObject {
         // First read the site's own files. The visitor sees what was found while Claude works.
         let found = null;
         if (link) {
-          const key = 'e3:' + cacheKey(link), kept = await this.ctx.storage.get(key), old = kept && Date.now() - kept.at < DAY ? kept : null;
-          // A paper or a repository is about its method, so the files of the site that holds it say nothing useful.
+          const key = 'e4:' + cacheKey(link), kept = await this.ctx.storage.get(key), old = kept && Date.now() - kept.at < DAY ? kept : null;
+          // A paper gives its formulas and a repository its source. For other hosts of papers, the site's own files say nothing useful.
           const host = new URL(link).hostname;
-          found = /(^|\.)(arxiv\.org|github\.com|gitlab\.com|openreview\.net|doi\.org|biorxiv\.org|huggingface\.co)$/.test(host) ? null : old ? old.found : await probe(link).catch(e => { console.error('probe', String(e)); return null; });
+          const read = /(^|\.)arxiv\.org$/.test(host) ? probePaper : host === 'github.com' ? probeRepo : /(^|\.)(gitlab\.com|openreview\.net|doi\.org|biorxiv\.org|huggingface\.co)$/.test(host) ? null : probe;
+          found = old ? old.found : read && await read(link).catch(e => { console.error('probe', String(e)); return null; });
           if (found && !old) await this.ctx.storage.put(key, { at: Date.now(), found }).catch(() => {});
         }
         let head = '';
-        if (found && kind === 'take-apart') { head = JSON.stringify({ probe: { files: found.files, kb: found.kb, signs: found.signs } }) + '\n'; await say(head); }
+        if (found && kind === 'take-apart') { head = JSON.stringify({ probe: { files: found.files, kb: found.kb, signs: found.signs, scan: found.scan } }) + '\n'; await say(head); }
         const up = await fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
           method: 'POST',
           signal: stop.signal,
@@ -108,7 +109,7 @@ export class Gate extends DurableObject {
               { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 5, max_content_tokens: 12000 },
               { type: 'web_search_20250305', name: 'web_search', max_uses: 2 },
             ],
-            messages: [{ role: 'user', content: make(found ? probeText(found) : '') }],
+            messages: [{ role: 'user', content: make(found ? { found: probeText(found), lines: numbered(found.scan) } : null) }],
           }),
         });
         if (!up.ok) {
@@ -132,7 +133,7 @@ export class Gate extends DurableObject {
   // Turns Claude's event stream into plain text and returns all of it.
   async relay(stream, say) {
     const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
-    let rest = '', all = '', ended = false, looked = false, use = null;
+    let rest = '', all = '', ended = false, looked = false, use = null, tool = null;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -145,6 +146,13 @@ export class Gate extends DurableObject {
           if (looked) { add += '\n'; looked = false; }
           add += JSON.parse(row.slice(5)).delta?.text || '';
         } else if (row.startsWith('data:') && row.includes('"content_block_start"') && row.includes('_tool_result"')) looked = true;
+        else if (row.startsWith('data:') && row.includes('"content_block_start"') && row.includes('"server_tool_use"')) tool = '';
+        else if (tool !== null && row.startsWith('data:') && row.includes('"input_json_delta"')) tool += JSON.parse(row.slice(5)).delta?.partial_json || '';
+        else if (tool !== null && row.startsWith('data:') && row.includes('"content_block_stop"')) {
+          // The visitor sees each page that is opened and each search, as it happens
+          try { const t = JSON.parse(tool); await say('\n' + JSON.stringify(t.url ? { open: String(t.url).slice(0, 200) } : { search: String(t.query).slice(0, 120) }) + '\n'); } catch { /* no input */ }
+          tool = null;
+        }
         else if (row.startsWith('data:') && row.includes('"message_delta"')) use = JSON.parse(row.slice(5)).usage;
         else if (row.startsWith('event: message_stop')) ended = true;
         else if (row.startsWith('event: error')) throw new Error('Claude stopped early');

@@ -1,16 +1,17 @@
 # Deconstructify
 
-Reverse engineer anything. Paste a site, a repo or a paper. It opens as a sealed machine: pull the lid off, follow the parts in order, then drag one away to see what breaks.
+Reverse engineer anything. Paste a site, a repo or a paper. A scan reads its own code, formulas or text and picks out the signals. Each signal opens into an animation of what that line does. At the end, pull a part out to see what breaks.
 
-Deconstructify takes a project apart, layer by layer. Each step has a moving picture and a short explanation. A slider sets the level, from simple to technical.
+The pieces of a line light up when the animation reaches them. You can drag the timeline, look inside a part, or switch the captions to Technical.
 
 ## Try it
 
 Open `index.html` in a browser. It needs no install and no server.
 
-It comes with three projects:
+It comes with ten projects:
 
-- **Hinge**, from Hinge's own pages and interviews. Its code is private, so some steps are marked as guesses.
+- **Hinge**, from its engineers' [paper](https://dl.acm.org/doi/10.1145/3774935.3807906) and the names in a [published teardown](https://berispills.substack.com/p/i-decompiled-hinge-the-princess-is) of its Android app. A name shows that something exists in the app, not how the servers use it.
+- **[Excalidraw](https://excalidraw.com/)**, from the code that it sends to every browser.
 - **Shazam, Diffusion models, ChatGPT, Google Maps, Uber and Netflix**, from papers and posts by the people who built them.
 - **[Roughly Here](https://roughlyhere.com/)** by Gage Berghoff, from its public code.
 - **[The Berlin Wall, reconstructed](https://mackgrenfell.com/berlin-wall)** by Mack Grenfell, from his write-up.
@@ -19,7 +20,7 @@ The makers did not build or endorse this project.
 
 ## Taking new links apart
 
-The nine built-in projects work anywhere. A new link needs Claude, so the public site sends it to a small server in `worker/`. Until the server is set up, the site hides the link box.
+The ten built-in projects work anywhere. A new link needs Claude, so the public site sends it to a small server in `worker/`. Until the server is set up, the site hides the link box.
 
 The server is a Cloudflare Worker named `deconstructify`. Cloudflare builds it from the `worker/` folder each time `main` changes. To set up your own copy:
 
@@ -37,13 +38,17 @@ The server allows 25 new breakdowns a day in total, and 5 for each visitor. It s
 | `src/page.html` | Layout, styles and app code |
 | `src/scenes.js` | 27 moving scenes, such as pairing, ranking and scanning |
 | `src/models/` | The live globe and wall |
-| `src/hinge.py` | The Hinge breakdown |
+| `src/live.js` | The scenes made for Hinge and Excalidraw |
+| `src/hinge.py`, `src/excalidraw.py` | Those two breakdowns |
+| `src/excalidraw.json` | The lines that the scan reads in Excalidraw's code |
+| `src/walls.py` | The lines that the scan reads for the other projects |
 | `src/famous.py` | Shazam, diffusion models, ChatGPT, Google Maps, Uber and Netflix, from their makers’ papers and engineering posts |
 | `src/parts.py` | Each part's technical name, what fails without it, and source links |
 | `src/detail.py` | The Technical text for the main parts |
-| `src/bench.js` | The workbench: the lid, the parts, dragging and breaking |
+| `src/bench.js` | The workbench at the end, where you pull parts out |
 | `src/prompts.js` | The instructions for a new breakdown |
 | `src/config.json` | The address of the server |
+| `worker/src/probe.js` | Reads a site's code, a GitHub repository or an arXiv paper, and picks the lines for the scan |
 | `worker/` | The server |
 | `src/build.py` | The other two breakdowns, and the build |
 
@@ -56,5 +61,5 @@ python3 src/build.py
 ## Notes
 
 - The moving scenes are sketches of each idea. Their numbers are made up.
-- On the Technical setting, each step shows its evidence: **Observed**, **Documented** or **Inferred**.
+- Each step shows its evidence: **Observed**, **Documented** or **Inferred**.
 - The globe's coastlines come from [Natural Earth](https://www.naturalearthdata.com/), which is in the public domain.

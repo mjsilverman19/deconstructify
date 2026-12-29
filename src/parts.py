@@ -3,21 +3,6 @@ Also the links to the sources, and the related method shown on the Technical set
 
 # name: (specialist name, what fails without it)
 PARTS = {
-    # Hinge
-    'Collects your profile': ('Profile and preference features', 'New people have no history, so there’s nothing to rank them on.'),
-    'Marks your dealbreakers': ('Hard constraints', 'Every preference becomes a maybe.'),
-    'Rules people out': ('Reciprocal candidate filter', 'The feed fills with people who can never match.'),
-    'Learns your taste': ('Implicit feedback', 'Everyone gets the same feed, however they swipe.'),
-    'Adjusts after every like': ('Online preference updates', 'It keeps recommending your taste from last month.'),
-    'Finds shared patterns': ('Collaborative filtering', 'It can learn only from your own likes, which are few.'),
-    'Predicts a mutual like': ('Two-sided compatibility model', 'It shows people you’d like who won’t like you back.'),
-    'Scores both directions': ('Reciprocal score', 'One-sided interest looks as good as a match.'),
-    'Orders your feed': ('Discover ranking', 'The best candidate could sit at position 400.'),
-    'Pairs you once a day': ('Gale–Shapley matching', 'Popular people collect every recommendation.'),
-    'Makes offers in order': ('Proposal round', 'Nobody asks, so nobody gets paired.'),
-    'Swaps for a better offer': ('Deferred acceptance', 'First come, first served. Pairs stop being stable.'),
-    'Puts everyone in one pool': ('Stable roommates variant', 'It works only for two separate groups.'),
-    'Asks how the date went': ('Offline outcome label', 'It optimizes for matches, not for dates that went well.'),
     # Shazam
     'Draws the sound': ('Spectrogram', 'Raw audio never lines up twice. There’s nothing stable to compare.'),
     'Keeps only the loudest dots': ('Constellation map of peaks', 'Voices and hiss go into the index. A noisy bar breaks it.'),
@@ -108,7 +93,6 @@ PARTS = {
 
 # The start of an evidence note: the page behind it
 REFS = {
-    'Hinge, “How we connect daters”': 'https://hinge.co/how-we-connect-daters',
     'Shazam’s own paper': 'https://www.princeton.edu/~cuff/ele201/files/Wang03-shazam.pdf',
     'OpenAI Help Center': 'https://help.openai.com/en/articles/7842364-how-chatgpt-and-our-foundation-models-are-developed',
     'Ouyang et al.': 'https://arxiv.org/abs/2203.02155',
@@ -129,7 +113,8 @@ REFS = {
 
 # The related method on the Technical setting: (name, how it relates)
 KIN = {
-    'hinge': ('Stable marriage, Gale and Shapley 1962', 'Two-sided preferences, provisional offers, and no pair who would both rather switch.'),
+    'hinge': ('RECON, a reciprocal recommender, 2010', 'It also scores each direction, then combines the two into one rank for online dating.'),
+    'excalidraw': ('CRDTs, Shapiro et al. 2011', 'Every replica applies the same deterministic merge, so all of them reach one state.'),
     'shazam': ('Geometric hashing, Lamdan and Wolfson 1988', 'It indexes small groups of feature points, then lets them vote for one consistent alignment.'),
     'chatgpt': ('Shannon’s guessing game, 1951', 'He measured the entropy of English by having people predict the next letter.'),
     'google-maps': ('Numerical weather prediction', 'Local cells exchange state with their neighbors to roll the present forward.'),
@@ -143,17 +128,23 @@ KIN = {
 
 def finish(own):
     from detail import DETAIL, THESIS
+    from walls import mark, scan
+
     def walk(ps):
         for p in ps:
-            p['term'], p['cut'] = PARTS[p['name']]
+            if 'cut' not in p:
+                p['term'], p['cut'] = PARTS[p['name']]
             if p['name'] in DETAIL:
                 p['tech'], p['cut'] = DETAIL[p['name']]
             for start, url in REFS.items():
                 if p.get('signal', '').startswith(start):
                     p['ref'] = url
+            mark(p)
             walk(p.get('parts', []))
     for key, project in own.items():
         walk(project['parts'])
+        if 'scan' not in project:
+            project['scan'] = scan(key, project)
         project['end']['thesis'] = THESIS[key]
         project['end']['kin'], project['end']['kinwhy'] = KIN[key]
     return own

@@ -10,6 +10,7 @@ SRC = Path(__file__).parent
 sys.path.insert(0, str(SRC))
 sys.dont_write_bytecode = True
 from hinge import HINGE
+from excalidraw import EXCALIDRAW
 from famous import FAMOUS
 from parts import finish
 e=lambda x:json.dumps(x,ensure_ascii=False).replace('<','\\u003c')
@@ -106,7 +107,7 @@ bw.update(easy='It puts the Berlin Wall back together from old photos.',tech='It
 # The ending: the one idea to remember, and a familiar thing that uses it too.
 rh['end']=dict(trick='Nothing can outrun light',easy='Every answer needs time to travel, and nothing travels faster than light. So each reply time tells you how far away you could be.',how='Each reply time caps your distance from one server. With many servers, only a small area fits every limit, and that area is where you are.',tech='Light in fiber covers about 200 km per ms, so RTT gives an upper bound on distance. Intersecting the bounds and fitting the residual delays leaves one likely region.',also='GPS',why='Your phone times signals from satellites and turns each time into a distance.')
 bw['end']=dict(trick='Every photo shows a bit of the next',easy='If two photos show the same paint, they belong side by side. Do that again and again, and the whole Wall comes back.',how='One shared patch joins two photos. A chain of those joins turns hundreds of small views into long strips, and the slab lines check each join.',tech='Pairwise overlaps form a graph of photos. Its connected chains become 131 strips, and the panel seams give an independent check on each join.',also='Phone panoramas',why='Your phone finds what two shots share, lines them up and joins them.')
-HINGE['end']=dict(trick='A match has to work both ways',easy='It’s not enough that you’d like someone. Hinge also guesses if they’d like you, and looks for two people who would both say yes.',how='Your likes teach it your taste, and other people’s likes teach it theirs. It puts the two guesses together to choose who you see.',tech='The target is a mutual like, so ranking needs both directions of preference. Stable matching then turns two-sided preferences into one daily pair.',also='Swapping lunches',why='A trade only happens if you want mine and I want yours.')
+HINGE['end']=dict(trick='A match has to work both ways',easy='It’s not enough that you’d like someone. Hinge also guesses if they’d like you, and it looks for two people who would both say yes.',how='It guesses your interest and theirs, then multiplies the two. The rest of the app decides when you see that person, and when it asks you to pay.',tech='Ranking needs both directions of preference. The product of two one-way probabilities falls to zero when either side has no interest.',also='Swapping lunches',why='A trade only happens if you want mine and I want yours.')
 
 page = (SRC/'page.html').read_text()
 prompts = (SRC/'prompts.js').read_text()
@@ -114,7 +115,7 @@ page = page.replace('%%PROMPTS%%', prompts)
 # The address of the server that takes new links apart. Leave it empty to hide the link box.
 page = page.replace('%%API%%', json.loads((SRC/'config.json').read_text())['api'].rstrip('/'))
 (SRC.parent/'worker/src/prompts.js').write_text(prompts.replace('// Edit it here. src/build.py copies it into worker/src/.', '// This is a copy. Edit src/prompts.js, then run src/build.py.') + 'export { takeApartPrompt, deeperPrompt };\n')
-page = page.replace('%%SCENES%%', (SRC/'scenes.js').read_text() + (SRC/'bench.js').read_text())
+page = page.replace('%%SCENES%%', (SRC/'scenes.js').read_text() + (SRC/'live.js').read_text() + (SRC/'bench.js').read_text())
 # The first project here is the first card on the home screen.
-page = page.replace('%%OWN%%', e(finish({'hinge': HINGE, **FAMOUS, 'roughly-here': rh, 'berlin-wall': bw})))
+page = page.replace('%%OWN%%', e(finish({'hinge': HINGE, 'excalidraw': EXCALIDRAW, **FAMOUS, 'roughly-here': rh, 'berlin-wall': bw})))
 (SRC.parent/'index.html').write_text(page)

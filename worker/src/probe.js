@@ -41,9 +41,44 @@ const SIGNS = [
   ['OpenAI', /api\.openai\.com|\bgpt-[345]/i], ['Claude', /api\.anthropic\.com|\bclaude-(opus|sonnet|haiku|fable)/i], ['Gemini', /generativelanguage\.googleapis|\bgemini-\d/i], ['Shopify', /cdn\.shopify\.com/], ['WordPress', /wp-content\//], ['Webflow', /assets\.website-files|data-wf-page/], ['Framer', /framerusercontent/],
 ];
 // Words that often sit beside the logic that makes a project what it is
-const LOGIC = /\b(similarity|relevance|ranking|rankScore|scoreFn|heuristic|weights?|threshold|decay|halfLife|smoothing|interpolate|debounce|throttle|optimistic|reconcil\w+|conflict|merge\w*|quantiz\w+|tolerance|epsilon|iterations|temperature|systemPrompt|system_prompt|retry\w*|backoff|staleTime|ttl)\b\s*[:=(]/g;
+const LOGIC = /\b(similarity|relevance|ranking|rankScore|scoreFn|heuristic|weights?|threshold|decay|halfLife|smoothing|interpolate|debounce|throttle|optimistic|reconcil\w+|conflict|merge\w*|quantiz\w+|tolerance|epsilon|iterations|temperature|systemPrompt|system_prompt|retry\w*|backoff|staleTime|ttl|versionNonce|encrypt\w*|decrypt\w*|roomKey|embeddings?|signature|checksum|snapshot|rollback|hydrate|prefetch\w*|likelihood|softmax|latency|rtt\w*)\b\s*[:=(]/g;
 const hide = s => s.replace(/(sk|pk|rk|ghp|gho|xox[a-z]|AIza|AKIA|eyJ)[-_A-Za-z0-9.]{12,}/g, '[hidden]').replace(/["'`][A-Za-z0-9+/_=-]{36,}["'`]/g, '"[hidden]"').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\s+/g, ' ');
 const host = v => { try { return new URL(v).hostname.replace(/^www\./, ''); } catch { return ''; } };
+// Cuts one readable line out of packed code: from the statement's start to its end, at most 92 characters.
+const cut = (t, i) => {
+  const before = t.slice(Math.max(0, i - 44), i), stop = Math.max(...[';', '{', '}', '\n', ','].map(c => before.lastIndexOf(c)));
+  const from = i - (stop >= 0 ? before.length - stop - 1 : Math.min(before.length, before.length - before.lastIndexOf(' ') - 1));
+  let s = t.slice(from, from + 92).split('\n')[0];
+  const end = Math.max(...[';', '}', ',', ')'].map(c => s.lastIndexOf(c)));
+  if (s.length > 88 && end > 34) s = s.slice(0, end + 1);
+  return hide(s).trim();
+};
+// The lines that the visitor watches being read: real pieces of each file, in the order they appear.
+function readLines(files, page, h) {
+  const out = [], used = new Set(), count = {};
+  let total = 0;
+  const heads = ['server', 'x-powered-by', 'via', 'x-vercel-cache', 'cf-cache-status'].filter(k => h.get(k)).map(k => k + ': ' + h.get(k).slice(0, 60));
+  const parts = [...files.map(f => ({ name: f.url.split('?')[0].split('/').pop().slice(0, 48), size: f.size, text: f.text }))];
+  const inline = [...page.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n');
+  if (inline.length > 200) parts.unshift({ name: 'the page itself', size: page.length, text: inline });
+  if (heads.length) out.push({ f: 'What the server says', l: heads });
+  for (const p of parts) {
+    const hits = [];
+    const add = (i, kind, cap) => { if (i < 0 || (count[kind] || 0) >= cap) return; const l = cut(p.text, i); if (l.length < 12 || used.has(l)) return; used.add(l); count[kind] = (count[kind] || 0) + 1; hits.push([i, l]); };
+    for (const [n, re] of SIGNS) { const m = re.exec(p.text); if (m) add(m.index, n, 2); }
+    for (const m of p.text.matchAll(LOGIC)) add(m.index, 'l' + m[1], 1);
+    for (const m of p.text.matchAll(/["'`]\/(?:api|graphql|v\d|rpc|trpc|ws|socket|_api|search|events?)\b[\w/${}.:?=-]{2,70}["'`]/g)) add(m.index, 'path', 8);
+    for (const m of p.text.matchAll(/\b[A-Z][A-Z0-9]+_[A-Z0-9_]{3,30}\s*[:=]\s*-?\d/g)) add(m.index, 'const', 8);
+    for (const m of p.text.matchAll(/JSON\.stringify\(|Math\.(?:imul|exp|log|hypot|atan2)\(|requestAnimationFrame\(|localStorage\.setItem\(|\.sort\(\(/g)) add(m.index, 'x' + m[0], 2);
+    if (!hits.length) continue;
+    const l = hits.sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, Math.max(4, 60 - total));
+    if (total >= 60) break;
+    total += l.length;
+    out.push({ f: p.name + ', ' + (p.size > 1e6 ? (p.size / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(p.size / 1024)) + ' KB'), l });
+  }
+  return out;
+}
+
 const top = (list, n) => [...new Set(list.filter(Boolean))].slice(0, n);
 
 export async function probe(link) {
@@ -76,7 +111,7 @@ export async function probe(link) {
   const h = page.headers, pick = ['server', 'x-powered-by', 'x-vercel-cache', 'cf-cache-status', 'x-served-by', 'via', 'cache-control', 'cross-origin-opener-policy'];
   const text = html.replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const data = {
-    files: files.length + 1, kb: Math.round(all / 1024), signs,
+    scan: readLines(files, html, page.headers), files: files.length + 1, kb: Math.round(all / 1024), signs,
     headers: Object.fromEntries(pick.filter(k => h.get(k)).map(k => [k, h.get(k).slice(0, 90)])),
     generator: html.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)/i)?.[1] || '',
     libraries: top([...code.matchAll(/\/\*!?\s*@?(?:license|preserve)?\s*\**\s*([\w@./ -]{2,40}? v?\d+\.\d+(?:\.\d+)?)/gi)].map(m => m[1].trim()), 20),
@@ -93,6 +128,59 @@ export async function probe(link) {
 // Trims the findings so that they stay cheap to send
 export const probeText = p => {
   const o = { ...p };
+  delete o.scan;
   for (const k of Object.keys(o)) if (o[k] === '' || (Array.isArray(o[k]) && !o[k].length)) delete o[k];
   return JSON.stringify(o).slice(0, 12000);
 };
+
+// Every line gets a number, so that a part can point at the exact line that shows it
+export const numbered = scan => { let n = 0; return (scan || []).map(b => '# ' + b.f + '\n' + b.l.map(l => n++ + ': ' + l).join('\n')).join('\n'); };
+
+const plain = s => s.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&rsquo;/g, '’').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const texOf = s => plain(s).replace(/\\(?:displaystyle|textstyle|left|right|bigl?|bigr?|Bigl?|Bigr?|,|;|!)(?![a-zA-Z])/g, '').replace(/\\(?:mathrm|mathbf|mathcal|text|operatorname|boldsymbol|bm|mathit|textbf)\s*\{([^{}]*)\}/g, '$1').replace(/_\{(\w)\}/g, '_$1').replace(/\^\{(\w)\}/g, '^$1').replace(/\s+/g, ' ').trim();
+
+// A paper: its section names and its formulas, from the HTML version that arXiv makes
+export async function probePaper(link) {
+  const id = link.match(/arxiv\.org\/(?:abs|pdf|html)\/([\w.\-/]+?)(?:\.pdf)?(?:[?#]|$)/)?.[1];
+  if (!id) return null;
+  let d = null;
+  for (const base of ['https://arxiv.org/html/', 'https://ar5iv.labs.arxiv.org/html/']) { d = await get(base + id, 2_500_000).catch(() => null); if (d && /alttext=/.test(d.text)) break; d = null; }
+  if (!d) return null;
+  const scan = [], seen = new Set();
+  let block = null, n = 0, inBlock = 0;
+  for (const m of d.text.matchAll(/<h[23]\b[^>]*>([\s\S]*?)<\/h[23]>|<math\b[^>]*alttext="([^"]+)"/g)) {
+    if (n >= 60) break;
+    if (m[1] != null) { const f = plain(m[1]).slice(0, 80); if (/^(references|acknowledg|abstract|report issue)/i.test(f) || f.length < 3) { block = null; if (/^references/i.test(f)) break; continue; } block = { f, l: [] }; inBlock = 0; scan.push(block); continue; }
+    const t = texOf(m[2]);
+    if (!block || inBlock >= 8 || t.length < 9 || t.length > 130 || seen.has(t) || !/[=\\]/.test(t)) continue;
+    seen.add(t); block.l.push(t); n++; inBlock++;
+  }
+  const kept = scan.filter(b => b.l.length);
+  return n < 4 ? null : { scan: kept, files: 1, kb: Math.round(d.size / 1024), signs: [] };
+}
+
+// A GitHub repository: its file list and the definitions in the files that look most like the core
+export async function probeRepo(link) {
+  const m = link.match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)/);
+  if (!m) return null;
+  const repo = m[1] + '/' + m[2].replace(/\.git$/, ''), raw = f => 'https://raw.githubusercontent.com/' + repo + '/HEAD/' + f.split('/').map(encodeURIComponent).join('/');
+  let paths = [];
+  const tree = await get('https://api.github.com/repos/' + repo + '/git/trees/HEAD?recursive=1', 4_000_000).catch(() => null);
+  if (tree) try { paths = JSON.parse(tree.text).tree.filter(x => x.type === 'blob').map(x => [x.path, x.size || 0]); } catch { /* too large or not JSON */ }
+  if (!paths.length) { const p = await get(link, 1_500_000).catch(() => null); if (p) paths = top([...p.text.matchAll(/\/blob\/[^/"]+\/([\w./-]+)"/g)].map(x => x[1]), 60).map(x => [x, 1000]); }
+  const good = paths.filter(([p, s]) => /\.(py|js|mjs|ts|tsx|jsx|go|rs|c|cc|cpp|h|java|kt|swift|rb|zig|ex|exs|jl|lua|glsl|wgsl)$/.test(p) && s < 400_000 && !/(^|\/)(tests?|__tests__|spec|examples?|docs?|vendor|node_modules|dist|build|third_party|benchmarks?|scripts?|\.github)\/|\.(test|spec|min|d)\.|(^|\/)(setup|conftest|__init__)\.py$|config\./i.test(p));
+  const name = m[2].toLowerCase().replace(/[^a-z0-9]/g, '');
+  const score = ([p, s]) => Math.min(s, 40000) / 10000 - p.split('/').length * .7 + (/core|engine|main|model|index|lib|algo|solver|train|parser|render|sync|crypto/i.test(p) ? 2 : 0) + (p.toLowerCase().replace(/[^a-z0-9]/g, '').includes(name) ? 1 : 0);
+  const pick = good.sort((a, b) => score(b) - score(a)).slice(0, 6).map(x => x[0]);
+  const files = (await Promise.all(pick.map(f => get(raw(f), 400_000).then(r => r && { f, r }).catch(() => null)))).filter(Boolean);
+  const scan = [], per = files.length > 3 ? 11 : 18;
+  let size = 0;
+  for (const { f, r } of files) {
+    size += r.size;
+    const l = [], seen = new Set();
+    for (const row of r.text.split('\n')) { if (l.length >= per * 3) break; const t = row.trim(); if (t.length < 12 || t.length > 140 || seen.has(t) || !/^(export |pub |async |static |public |private |def |class |func |fn |function |struct |enum |type |interface |impl |#define )|^(const|let|var|final)? ?[A-Z][A-Z0-9_]{3,}\s*[:=]|^(return|while|for|if) .*[*+/<>].*|(softmax|sort\(|hash|encrypt|exp\(|sqrt|merge|heap)/.test(t)) continue; seen.add(t); l.push(hide(t).slice(0, 100)); }
+    const step = Math.max(1, l.length / per), some = l.filter((_, i) => Math.floor(i / step) !== Math.floor((i - 1) / step)).slice(0, per);
+    if (some.length) scan.push({ f, l: some });
+  }
+  return scan.length ? { scan, files: files.length, kb: Math.max(1, Math.round(size / 1024)), signs: [], tree: paths.slice(0, 80).map(x => x[0]) } : null;
+}

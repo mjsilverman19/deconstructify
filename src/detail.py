@@ -1,21 +1,6 @@
 """The Technical text for the main parts: how each one works, and what depends on it."""
 
 DETAIL = {
-    # Hinge
-    'Collects your profile': ('Media, prompt answers and structured preferences such as age, distance and religion enter as features. They matter most for new accounts, which have no history of likes to learn from.',
-        'New accounts have no features and no history, so the system has nothing to rank them on.'),
-    'Rules people out': ('Preferences marked as dealbreakers act as hard constraints, and they apply in both directions. The candidate set is therefore an intersection, computed before any model spends time on scoring.',
-        'The ranker spends its capacity on pairs whose stated constraints already rule them out.'),
-    'Learns your taste': ('Likes, matches and quick skips serve as implicit feedback. A skip is weak evidence, because it may reflect inattention and not dislike. Hinge names all three signals but doesn’t publish their weights.',
-        'Every account receives the same ranking, whatever its owner has done before.'),
-    'Predicts a mutual like': ('The target is reciprocal, so the model has to estimate interest in both directions. Hinge replaced its recommender with a deep learning system in 2025, and Match Group reported over 15% more matches and contact exchanges after launch.',
-        'Ranking falls back to one-sided interest, which favors people who rarely like back.'),
-    'Orders your feed': ('Discover sorts the surviving candidates by predicted mutual interest. The ranking function is private, so any further claim about its form would be a guess.',
-        'Good candidates remain in the set but appear in arbitrary order, where few people reach them.'),
-    'Pairs you once a day': ('In 2018, Hinge said that it had adapted the Gale–Shapley algorithm to produce one stable pick per person each day. Whether the 2025 system still works this way isn’t public.',
-        'Recommendations concentrate on the most liked people, and no pair is chosen with both sides in mind.'),
-    'Asks how the date went': ('We Met asks both people whether they went out and whether they would again. It gives the model an outcome from outside the app, which likes and messages can only approximate.',
-        'The system optimizes a proxy. It can raise matches without improving a single date.'),
     # Shazam
     'Draws the sound': ('A short-time Fourier transform turns the recording into energy by time and frequency. Two recordings of one song differ sample by sample, but their spectrograms share structure that later stages can index.',
         'Raw waveforms of the same song never align sample by sample, so the later stages have no stable feature to index.'),
@@ -113,6 +98,7 @@ DETAIL = {
 # The main idea, as stated on Technical
 THESIS = {
     'hinge': 'Compatibility is a two-sided estimate',
+    'excalidraw': 'Deterministic clients need no trusted server',
     'shazam': 'Sparse landmarks with consistent timing identify a recording',
     'diffusion': 'Generation as many small, learned denoising steps',
     'chatgpt': 'One objective, prediction, both trains and generates',
