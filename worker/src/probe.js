@@ -167,19 +167,28 @@ export async function probeRepo(link) {
   let paths = [];
   const tree = await get('https://api.github.com/repos/' + repo + '/git/trees/HEAD?recursive=1', 4_000_000).catch(() => null);
   if (tree) try { paths = JSON.parse(tree.text).tree.filter(x => x.type === 'blob').map(x => [x.path, x.size || 0]); } catch { /* too large or not JSON */ }
+  // GitHub limits how often this can be asked, so a public mirror of the file list stands in
+  for (const b of paths.length ? [] : ['main', 'master']) { const d = await get('https://data.jsdelivr.com/v1/packages/gh/' + repo + '@' + b + '?structure=flat', 4_000_000).catch(() => null); if (d) try { paths = JSON.parse(d.text).files.map(x => [x.name.slice(1), x.size || 0]); break; } catch { /* not a list */ } }
   if (!paths.length) { const p = await get(link, 1_500_000).catch(() => null); if (p) paths = top([...p.text.matchAll(/\/blob\/[^/"]+\/([\w./-]+)"/g)].map(x => x[1]), 60).map(x => [x, 1000]); }
   const good = paths.filter(([p, s]) => /\.(py|js|mjs|ts|tsx|jsx|go|rs|c|cc|cpp|h|java|kt|swift|rb|zig|ex|exs|jl|lua|glsl|wgsl)$/.test(p) && s < 400_000 && !/(^|\/)(tests?|__tests__|spec|examples?|docs?|vendor|node_modules|dist|build|third_party|benchmarks?|scripts?|\.github)\/|\.(test|spec|min|d)\.|(^|\/)(setup|conftest|__init__)\.py$|config\./i.test(p));
   const name = m[2].toLowerCase().replace(/[^a-z0-9]/g, '');
   const score = ([p, s]) => Math.min(s, 40000) / 10000 - p.split('/').length * .7 + (/core|engine|main|model|index|lib|algo|solver|train|parser|render|sync|crypto/i.test(p) ? 2 : 0) + (p.toLowerCase().replace(/[^a-z0-9]/g, '').includes(name) ? 1 : 0);
   const pick = good.sort((a, b) => score(b) - score(a)).slice(0, 6).map(x => x[0]);
   const files = (await Promise.all(pick.map(f => get(raw(f), 400_000).then(r => r && { f, r }).catch(() => null)))).filter(Boolean);
-  const scan = [], per = files.length > 3 ? 11 : 18;
+  const scan = [], per = files.length > 3 ? 12 : 20;
   let size = 0;
   for (const { f, r } of files) {
     size += r.size;
+    // Lines that compute something tell more than names, so they come first. The page shows them in file order.
     const l = [], seen = new Set();
-    for (const row of r.text.split('\n')) { if (l.length >= per * 3) break; const t = row.trim(); if (t.length < 12 || t.length > 140 || seen.has(t) || !/^(export |pub |async |static |public |private |def |class |func |fn |function |struct |enum |type |interface |impl |#define )|^(const|let|var|final)? ?[A-Z][A-Z0-9_]{3,}\s*[:=]|^(return|while|for|if) .*[*+/<>].*|(softmax|sort\(|hash|encrypt|exp\(|sqrt|merge|heap)/.test(t)) continue; seen.add(t); l.push(hide(t).slice(0, 100)); }
-    const step = Math.max(1, l.length / per), some = l.filter((_, i) => Math.floor(i / step) !== Math.floor((i - 1) / step)).slice(0, per);
+    r.text.split('\n').forEach((row, i) => {
+      const t = row.trim();
+      if (t.length < 12 || t.length > 130 || seen.has(t) || /^(#(?!define)|\/\/|\*|\/\*|import |from |print|console\.|assert|raise|throw )/.test(t)) return;
+      seen.add(t);
+      const s = (/\b(softmax|cross_entropy|sqrt|exp|log|topk|multinomial|backward|grad\w*|hash\w*|encrypt|decrypt|sort\w*|merge\w*|heap\w*|score\w*|weights?|loss|attn?|attention|transpose|matmul|einsum|quantiz\w*|sample|decay|momentum|threshold|lock|mutex|atomic|queue|cache\w*|diff|patch|parse|token\w*|split|nearest|distance|cos|sin|dot|norm\w*|mask\w*|retry|snapshot|commit)\b/i.test(t) ? 3 : 0) + (/[*@/%^]|<<|>>|\*\*/.test(t) ? 1.5 : 0) + (/=(?!=)/.test(t) ? .5 : 0) + (/^(export |pub |async |static )*(def|class|func|fn|function|struct|impl)\b/.test(t) ? 1.6 : 0) + (/^[A-Z][A-Z0-9_]{3,}\s*[:=]/.test(t) ? 2.5 : 0);
+      if (s >= 1.6) l.push([i, s, hide(t).slice(0, 110)]);
+    });
+    const some = l.sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, per).sort((a, b) => a[0] - b[0]).map(x => x[2]);
     if (some.length) scan.push({ f, l: some });
   }
   return scan.length ? { scan, files: files.length, kb: Math.max(1, Math.round(size / 1024)), signs: [], tree: paths.slice(0, 80).map(x => x[0]) } : null;

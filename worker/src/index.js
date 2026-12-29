@@ -96,7 +96,7 @@ export class Gate extends DurableObject {
         }
         let head = '';
         if (found && kind === 'take-apart') { head = JSON.stringify({ probe: { files: found.files, kb: found.kb, signs: found.signs, scan: found.scan } }) + '\n'; await say(head); }
-        const up = await fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
+        const ask = () => fetch((this.env.API_BASE || 'https://api.anthropic.com') + '/v1/messages', {
           method: 'POST',
           signal: stop.signal,
           headers: { 'content-type': 'application/json', 'x-api-key': this.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
@@ -106,12 +106,15 @@ export class Gate extends DurableObject {
             stream: true,
             output_config: { effort: this.env.EFFORT || 'medium' },
             tools: [
-              { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 5, max_content_tokens: 12000 },
+              { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 3, max_content_tokens: 8000 },
               { type: 'web_search_20250305', name: 'web_search', max_uses: 2 },
             ],
             messages: [{ role: 'user', content: make(found ? { found: probeText(found), lines: numbered(found.scan) } : null) }],
           }),
         });
+        let up = await ask();
+        // A busy moment often passes, so it tries once more
+        if (up.status === 429 || up.status === 529) { console.error('Claude API', up.status, (await up.text()).slice(0, 300)); await new Promise(r => setTimeout(r, 6000)); up = await ask(); }
         if (!up.ok) {
           console.error('Claude API', up.status, (await up.text()).slice(0, 500));
           await refund();
@@ -124,7 +127,7 @@ export class Gate extends DurableObject {
       } catch (e) {
         stop.abort();
         console.error('stopped', String(e));
-        await out.abort(e).catch(() => {});
+        await say('\n' + JSON.stringify({ error: e.busy ? 'busy' : 'server' }) + '\n').then(() => out.close()).catch(() => out.abort(e).catch(() => {}));
       }
     })());
     return new Response(pipe.readable, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
@@ -155,7 +158,7 @@ export class Gate extends DurableObject {
         }
         else if (row.startsWith('data:') && row.includes('"message_delta"')) use = JSON.parse(row.slice(5)).usage;
         else if (row.startsWith('event: message_stop')) ended = true;
-        else if (row.startsWith('event: error')) throw new Error('Claude stopped early');
+        else if (row.startsWith('data:') && row.includes('"type":"error"')) throw Object.assign(new Error('Claude stopped early: ' + row.slice(5, 300)), { busy: /overloaded|rate_limit/.test(row) });
       }
       if (add) { all += add; await say(add); }
     }
