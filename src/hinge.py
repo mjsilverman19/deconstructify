@@ -80,5 +80,5 @@ HINGE = dict(
               (0, 'The app holds a test. Its name is Signals Struggler.', 'MON_115 sits in the app with a task that enrols people.'),
               (3.2, 'Hinge’s server picks who goes in. The rule is not in the app.', 'The qualification rule runs on the server.'),
               (6.6, 'People go into two groups. The app does not say what each group sees.', 'SSQ-C reads as the control and SSQ-T1 as the test. MON is the prefix on money tests.')],
-          'Everyone sees the same thing, so there is nothing to compare.'),
+          'Everyone sees the same thing, so there is nothing to compare.') | dict(conf=2),
     ])

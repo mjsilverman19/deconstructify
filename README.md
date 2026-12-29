@@ -61,5 +61,5 @@ python3 src/build.py
 ## Notes
 
 - The moving scenes are sketches of each idea. Their numbers are made up.
-- Each step shows its evidence: **Observed**, **Documented** or **Inferred**.
+- Each step shows its confidence, from the evidence alone. High: the exact line is in the project's own code or paper. Good: a linked source states it, or it was seen at work. Fair: a source is named but not linked, or part of the step is out of sight. Low: worked out, not stated.
 - The globe's coastlines come from [Natural Earth](https://www.naturalearthdata.com/), which is in the public domain.

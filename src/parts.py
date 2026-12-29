@@ -140,6 +140,9 @@ def finish(own):
                 if p.get('signal', '').startswith(start):
                     p['ref'] = url
             mark(p)
+            # The confidence scale is in page.html. 4 is for a line from the project's own code or paper.
+            if 'conf' not in p and p.get('kind') == 'code' and p.get('signal', '').startswith(('Shazam’s own paper', 'Ho et al.', 'src/', 'docs/', 'README', 'Its shipped code', 'Paper by Hinge')):
+                p['conf'] = 4
             walk(p.get('parts', []))
     for key, project in own.items():
         walk(project['parts'])

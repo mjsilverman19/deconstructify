@@ -116,9 +116,10 @@ export class Gate extends DurableObject {
         // A busy moment often passes, so it tries once more
         if (up.status === 429 || up.status === 529) { console.error('Claude API', up.status, (await up.text()).slice(0, 300)); await new Promise(r => setTimeout(r, 6000)); up = await ask(); }
         if (!up.ok) {
-          console.error('Claude API', up.status, (await up.text()).slice(0, 500));
+          const said = await up.text();
+          console.error('Claude API', up.status, said.slice(0, 500));
           await refund();
-          await say(JSON.stringify({ error: up.status === 429 || up.status === 529 ? 'busy' : 'server' }) + '\n');
+          await say(JSON.stringify({ error: /credit balance/.test(said) ? 'paused' : up.status === 429 || up.status === 529 ? 'busy' : 'server' }) + '\n');
           return await out.close();
         }
         const all = await this.relay(up.body, say);
