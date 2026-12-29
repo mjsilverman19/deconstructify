@@ -100,7 +100,7 @@ const cur=()=>lib[id],at=p=>p.reduce((n,i)=>n?.parts?.[i],cur()),hot=window.clau
 const say=(t,bad)=>{$('say').textContent=t||'';$('say').className=bad?'bad':''},mine=()=>Object.fromEntries(Object.entries(lib).filter(([k])=>/^n\d/.test(k)).slice(-20)),keep=()=>!window.claude?(()=>{try{localStorage.setItem('dcf-mine',JSON.stringify(mine()))}catch{}})():hot?.snapshot?.(()=>({id,path,q:$('q').value,mine:Object.fromEntries(Object.entries(lib).filter(([k])=>/^n\d/.test(k)))}));
 const order=()=>{const o=[[]],w=(ps,pre)=>ps?.forEach((p,i)=>{o.push([...pre,i]);if(pre.length+1<deepest())w(p.parts,[...pre,i])});w(cur().parts,[]);return o},same=(a,b)=>a.join()===b.join();
 // Outside Claude, new links need the server. Without one, only the built-in projects show.
-if(!window.claude){$('pic').hidden=true;if(!'')$('f').hidden=true}
+if(!window.claude){$('pic').hidden=true;if(!'https://deconstructify.cb-relay-f0fe.workers.dev')$('f').hidden=true}
 let lvl=1;try{lvl=+(localStorage.getItem('dcf-level')??1)}catch{}
 const word=p=>[p.easy,p.how??p.what,p.tech][lvl]||p.how||p.what||'',deepest=()=>[1,2,9][lvl],play=player($('cv'));
 const scenes=()=>{const r=cur(),out=[];if(path.length){const sib=path.length>1?at(path.slice(0,-1)).parts:r.parts,j=path.at(-1);return[sceneFor(at(path),j?sceneFor(sib[j-1]).kind:'')]}r.parts.forEach(p=>out.push(sceneFor(p,out.at(-1)?.kind)));return out};
@@ -186,7 +186,7 @@ Parts already listed: ${listed}
 </material>`;
 
 // In a Claude artifact, the viewer's own Claude answers. Anywhere else, the server in worker/ does.
-const API='';
+const API='https://deconstructify.cb-relay-f0fe.workers.dev';
 async function remote(kind,data,{signal,onText}){let r;try{r=await fetch(API+'/'+kind,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal})}catch(e){throw{code:signal.aborted?'cancelled':'offline'}}
  if(!r.ok)throw await r.json().catch(()=>({code:'server'}));const d=new TextDecoder(),b=r.body.getReader();let t='';try{for(;;){const{done,value}=await b.read();if(done)break;t+=d.decode(value,{stream:true});onText?.({text:t})}}catch{throw{code:signal.aborted?'cancelled':'server'}}return{text:t}}
 const lines=t=>t.split('\n').map(l=>{l=l.trim().replace(/,$/,'');if(l[0]!=='{')return null;try{return JSON.parse(l)}catch{return null}}).filter(Boolean);

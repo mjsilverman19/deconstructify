@@ -3,6 +3,8 @@
   "name": "deconstructify",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  // Keeps settings that were added in the Cloudflare dashboard when a new version goes out
+  "keep_vars": true,
   "observability": { "enabled": true },
   "vars": {
     // Sites that may use this server, separated by commas
