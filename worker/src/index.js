@@ -38,7 +38,7 @@ function cleanLink(v) {
 }
 const cacheKey = link => {
   const u = new URL(link);
-  return 'p2:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
+  return 'p3:' + u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search;
 };
 // A breakdown is worth saving when it has a title and at least three parts.
 const finished = t => {
@@ -87,7 +87,7 @@ export class Gate extends DurableObject {
         // First read the site's own files. The visitor sees what was found while Claude works.
         let found = null;
         if (link) {
-          const key = 'e2:' + cacheKey(link), kept = await this.ctx.storage.get(key), old = kept && Date.now() - kept.at < DAY ? kept : null;
+          const key = 'e3:' + cacheKey(link), kept = await this.ctx.storage.get(key), old = kept && Date.now() - kept.at < DAY ? kept : null;
           found = old ? old.found : await probe(link).catch(e => { console.error('probe', String(e)); return null; });
           if (found && !old) await this.ctx.storage.put(key, { at: Date.now(), found }).catch(() => {});
         }
