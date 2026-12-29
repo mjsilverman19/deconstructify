@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "deconstructify-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Sites that may use this server, separated by commas
+    "ALLOWED_ORIGINS": "https://mjsilverman19.github.io",
+    "MODEL": "claude-sonnet-5-6",
+    // Most new breakdowns per day, for everyone together and for each visitor
+    "DAILY_LIMIT": "25",
+    "VISITOR_LIMIT": "5"
+  },
+  "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "Gate" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Gate"] }]
+}

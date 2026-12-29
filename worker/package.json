@@ -1,0 +1,19 @@
+{
+  "name": "deconstructify-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ANTHROPIC_API_KEY": {
+        "description": "Your Claude API key, from platform.claude.com. It stays on the server."
+      }
+    }
+  }
+}

@@ -102,6 +102,11 @@ rh.update(easy='It guesses where you are by timing how fast the internet answers
 bw.update(easy='It puts the Berlin Wall back together from old photos.',tech='It joins 906 overlapping archive photos into 131 strips and redraws 5.3 km of the Wall as of June 1984.')
 
 page = (SRC/'page.html').read_text()
+prompts = (SRC/'prompts.js').read_text()
+page = page.replace('%%PROMPTS%%', prompts)
+# The address of the server that takes new links apart. Leave it empty to hide the link box.
+page = page.replace('%%API%%', json.loads((SRC/'config.json').read_text())['api'].rstrip('/'))
+(SRC.parent/'worker/src/prompts.js').write_text(prompts.replace('// Edit it here. src/build.py copies it into worker/src/.', '// This is a copy. Edit src/prompts.js, then run src/build.py.') + 'export { takeApartPrompt, deeperPrompt };\n')
 page = page.replace('%%SCENES%%', (SRC/'scenes.js').read_text())
 # The first project here is the first card on the home screen.
 page = page.replace('%%OWN%%', e({'hinge': HINGE, 'roughly-here': rh, 'berlin-wall': bw}))

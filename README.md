@@ -16,9 +16,17 @@ It comes with three projects:
 
 The makers did not build or endorse this project.
 
-## What works where
+## Taking new links apart
 
-The three built-in projects work anywhere. Taking apart a **new link** needs Claude, so it works only when the page runs as a Claude artifact. Other copies hide the link box.
+The three built-in projects work anywhere. A new link needs Claude, so the public site sends it to a small server in `worker/`. Until the server is set up, the site hides the link box.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/mjsilverman19/deconstructify/tree/main/worker)
+
+1. Tap the button, then sign in to Cloudflare and GitHub.
+2. Paste a [Claude API key](https://platform.claude.com/settings/keys) when it asks. The key stays on the server.
+3. Put the server's address in `src/config.json`, then run the build.
+
+The server allows 25 new breakdowns a day in total, and 5 for each visitor. It saves each finished breakdown for 30 days, so a repeat visit is instant and free. You can change the limits in `worker/wrangler.jsonc`.
 
 ## How it is built
 
@@ -29,6 +37,9 @@ The three built-in projects work anywhere. Taking apart a **new link** needs Cla
 | `src/scenes.js` | 27 moving scenes, such as pairing, ranking and scanning |
 | `src/models/` | The live globe and wall |
 | `src/hinge.py` | The Hinge breakdown |
+| `src/prompts.js` | The instructions for a new breakdown |
+| `src/config.json` | The address of the server |
+| `worker/` | The server |
 | `src/build.py` | The other two breakdowns, and the build |
 
 To change something, edit a file in `src/`, then run:
