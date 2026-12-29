@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>One wall from many photos</title>
+<style>html,body{height:100%;margin:0;background:#0c0d11;overflow:hidden;font:600 16px system-ui}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:pointer}#o{position:absolute;inset:auto 0 34px;text-align:center;color:#fff;pointer-events:none}</style>
+<canvas id="c" aria-label="A pile of photos that joins into one wall. Tap for a new pile, drag to walk along."></canvas><div id="o" role="status"></div>
+<script>
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),LEN=1560,HI=200,PW=230,SEAM=52,rnd=(a,b)=>a+Math.random()*(b-a),COL=['#1f35e0','#ff4b2e','#16140c','#fffdf2','#ffd21f','#1c8f7a'];
+let off=[],wall,ph=[],t0=0,cam=0,drag=null,free=0,W=0,H=0,D=1,res={gaps:0,err:0,links:0};const has=n=>!off.includes(n);
+function paint(){wall=document.createElement('canvas');wall.width=LEN;wall.height=HI;const w=wall.getContext('2d',{willReadFrequently:true});w.fillStyle='#a9a695';w.fillRect(0,0,LEN,HI);w.fillStyle='#8a8776';w.fillRect(0,0,LEN,17);
+ for(let i=0;i<260;i++){w.fillStyle=Math.random()<.5?'#0000000d':'#ffffff12';w.fillRect(rnd(0,LEN),18,rnd(4,26),HI)}
+ w.lineCap=w.lineJoin='round';for(let x=20;x<LEN-20;x+=rnd(34,74)){const c=COL[Math.random()*6|0],y=rnd(60,150),s=rnd(16,36);w.fillStyle=w.strokeStyle=c;w.lineWidth=rnd(6,12);w.beginPath();const k=Math.random()*5|0;
+  if(k===0){w.arc(x,y,s,0,7);w.stroke();w.beginPath();w.arc(x-s*.35,y-4,4,0,7);w.arc(x+s*.35,y-4,4,0,7);w.fill()}else if(k===1){w.moveTo(x-s,y);for(let j=0;j<7;j++)w.lineTo(x-s+j*s*.45,y+(j%2?-s:s)*.7);w.stroke()}else if(k===2){w.moveTo(x,y+s*.9);w.bezierCurveTo(x-s*1.9,y-s*.3,x-s*.7,y-s*1.4,x,y-s*.4);w.bezierCurveTo(x+s*.7,y-s*1.4,x+s*1.9,y-s*.3,x,y+s*.9);w.fill()}else if(k===3){for(let j=0;j<4;j++){w.moveTo(x-s+j*s*.6,y-rnd(10,s));w.lineTo(x-s+j*s*.6+rnd(-8,12),y+s)}w.stroke()}else{w.moveTo(x,y+s);w.lineTo(x,y-s);w.lineTo(x-s*.6,y-s*.3);w.moveTo(x,y-s);w.lineTo(x+s*.6,y-s*.3);w.stroke()}}
+ w.fillStyle='#4d4b40';for(let x=SEAM/2;x<LEN;x+=SEAM)w.fillRect(x,14,2,HI)}
+function shoot(){const st=Array.from({length:9},()=>rnd(.9,1.1)),sum=st.reduce((a,b)=>a+b),full=[0];let x=0;for(const s of st)full.push(Math.round(x+=s/sum*(LEN-PW)));
+ const w=wall.getContext('2d'),keep=has('Photos')?full:full.filter((_,i)=>i%3===1);
+ ph=keep.map((x,i)=>{const d=w.getImageData(x,0,PW,HI).data,sig=[],dark=[],k=rnd(.985,1.015);for(let c=0;c<PW;c++){const v=[];let dk=0;for(let r=0;r<10;r++){const p=((24+r*17)*PW+c)*4;for(let q=0;q<3;q++)v.push(d[p+q]*k+rnd(-9,9))}for(let r=18;r<HI;r+=6){const p=(r*PW+c)*4;if(Math.abs(d[p]-77)+Math.abs(d[p+1]-75)<8)dk++}sig.push(v);dark.push(dk)}return{x,sig,dark,sx:rnd(.16,.84),sy:rnd(.2,.62),rot:rnd(-.5,.5),i}}).sort(()=>Math.random()-.5)}
+// How different two photos look when b starts `s` pixels into a
+function diff(a,b,s,step){let t=0,n=0;for(let c=s;c<PW;c+=step){const u=a.sig[c],v=b.sig[c-s];for(let j=0;j<30;j++){t+=Math.min(90,Math.abs(u[j]-v[j]));n++}}return t/n}
+function solve(){const E=[];if(has('Overlaps'))for(const a of ph)for(const b of ph)if(a!==b){let m=[1e9,0];for(let s=108;s<=192;s+=7){const d=diff(a,b,s,3);if(d<m[0])m=[d,s]}E.push([m[0],a,b,m[1]])}
+ E.sort((p,q)=>p[0]-q[0]);for(const p of ph)p.r=p.l=null;const root=p=>{while(p.l)p=p.l;return p};
+ for(const[d,a,b,s0]of E){if(a.r||b.l||root(a)===b)continue;let near=1e9,s=s0;for(let q=s0-5;q<=s0+5;q++)near=Math.min(near,diff(a,b,q,3));if(near>13)continue;if(has('Seams')){let m=-1;for(let q=s0-12;q<=s0+12;q++){let k=0;for(let c=Math.max(0,q);c<PW;c++)k+=Math.min(a.dark[c],b.dark[c-q]);const v=k-diff(a,b,q,4)*.6;if(v>m||m===-1){m=v;s=q}}}else s+=Math.round(rnd(-9,9));a.r=b;b.l=a;b.step=s;b.err=Math.abs(s-(b.x-a.x))}
+ let at=0,chains=0,err=0,links=0;const H=ph.filter(p=>!p.l).sort((a,b)=>a.x-b.x);for(const h of H){chains++;let p=h,x=at;while(p){if(p.l){x+=p.step;err=Math.max(err,p.err);links++}p.at=x;p=p.r}at=x+PW+46}res={gaps:chains-1,err,links,len:at-46};ph.sort((a,b)=>a.at-b.at)}
+function fresh(){paint();shoot();solve();t0=performance.now();cam=0;free=0}
+const ease=a=>a<=0?0:a>=1?1:1-(1-a)**3;
+function photo(p,x,y,k,rot){g.save();g.translate(x+PW*k/2,y+HI*k/2);g.rotate(rot);g.scale(k,k);g.translate(-PW/2,-HI/2);
+ if(has('Redraw'))g.drawImage(wall,p.x,0,PW,HI,0,0,PW,HI);else{g.fillStyle='#fffdf2';g.fillRect(0,0,PW,HI);g.fillStyle='#16140c';g.font='600 90px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('©',PW/2,HI/2)}
+ g.lineWidth=2/k;g.strokeStyle=`rgba(22,20,12,${.25+.75*Math.min(1,Math.abs(rot)*6)})`;g.strokeRect(0,0,PW,HI);g.restore()}
+const ROAD=[[0,.75],[.1,.2],[.2,.55],[.27,.1],[.33,.62],[.5,.5],[.6,.8],[.7,.35],[.84,.7],[.9,.45],[1,.95]];
+const road=u=>{const n=(ROAD.length-1)*Math.min(.9999,Math.max(0,u)),i=n|0,f=n-i,a=ROAD[i],b=ROAD[i+1];return[W*.1+W*.8*(a[0]+(b[0]-a[0])*f),H-138+58*(a[1]+(b[1]-a[1])*f)]};
+function frame(now){requestAnimationFrame(frame);if(W<60||H<150)return;const T=(now-t0)/1000,map=has('Map'),low=map?150:76,k=Math.min(1.5,(H-low-70)/HI*.9),y=(H-low-HI*k)/2+30,done=1.1+ph.length*.16+.8;
+ g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,W,H);const linked=has('Overlaps'),max=Math.max(0,res.len*k-W+24);
+ if(linked&&T>done&&!free&&!drag){cam+=.9;if(cam>max+70)return fresh()}const cx=Math.min(max,Math.max(0,cam));
+ ph.forEach((p,i)=>{const e=linked?ease((T-1.1-i*.16)/.8):0,s=k*.62,wob=Math.sin(now/900+i)*.02*(1-e),X=(p.sx*W-PW*s/2),Y=p.sy*(H-low)*.72-HI*s/2+(H-low)*.26,x=X+(12+p.at*k-cx-X)*e,yy=Y+(y-Y)*e;photo(p,x,yy,s+(k-s)*e,(p.rot+wob)*(1-e))});
+ if(map){g.lineWidth=5;g.lineCap=g.lineJoin='round';const seg=(a,b,c)=>{g.strokeStyle=c;g.beginPath();for(let j=0;j<=24;j++){const q=road(a+(b-a)*j/24);j?g.lineTo(...q):g.moveTo(...q)}g.stroke()};seg(0,1,'#ffffff30');if(linked)ph.forEach((p,i)=>{if(T>1.7+i*.16)seg(p.x/LEN,(p.x+PW)/LEN,'#ffd21f')});if(linked&&T>done){const m=cx+W/2,p=ph.reduce((a,b)=>Math.abs(b.at*k+PW*k/2-m)<Math.abs(a.at*k+PW*k/2-m)?b:a),q=road((p.x+Math.max(0,Math.min(PW,(m-12)/k-p.at)))/LEN);g.fillStyle='#ff4b2e';g.beginPath();g.arc(q[0],q[1],8,0,7);g.fill()}}
+ $('o').textContent=!linked?`${ph.length} photos, no wall`:T<done?'Matching the paint…':res.gaps?`${res.gaps} gap${res.gaps>1?'s':''} in the wall`:res.err>3?`Joins off by up to ${Math.round(res.err/SEAM*120)} cm`:`${ph.length} photos, one wall`}
+cv.onpointerdown=e=>{drag=[e.clientX,cam,0];cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!drag)return;const d=e.clientX-drag[0];if(Math.abs(d)>6)drag[2]=1;if(drag[2]){cam=Math.max(0,drag[1]-d);free=1}};cv.onpointerup=cv.onpointercancel=()=>{if(drag&&!drag[2])fresh();drag=null};
+new ResizeObserver(()=>{D=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D}).observe(document.body);
+addEventListener('message',e=>{if(!Array.isArray(e.data?.off))return;const was=off;off=e.data.off;const c=n=>was.includes(n)!==off.includes(n);if(c('Photos'))shoot();if(c('Photos')||c('Overlaps')||c('Seams')){solve();t0=performance.now();cam=0;free=0}});
+fresh();requestAnimationFrame(frame);
+</script></html>
